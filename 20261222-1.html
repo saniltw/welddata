@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>追思會出席人數統計</title>
+  <style>
+    :root {
+      --bg-color: #f4f2ee;
+      --card-bg: #ffffff;
+      --ink-dark: #2c2a29;
+      --ink-muted: #68635e;
+      --accent-gold: #8c7a5b;
+      --border-light: #e0dbd2;
+      --status-yes-bg: #eaf0eb;
+      --status-yes-text: #2e5939;
+      --status-no-bg: #f3efec;
+      --status-no-text: #6b635b;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      font-family: "Noto Serif TC", "PMingLiU", "Microsoft JhengHei", serif;
+      background-color: var(--bg-color);
+      color: var(--ink-dark);
+      margin: 0;
+      padding: 28px 16px;
+      line-height: 1.65;
+    }
+
+    .container {
+      max-width: 520px;
+      margin: 0 auto;
+    }
+
+    .card {
+      background: var(--card-bg);
+      padding: 28px 24px;
+      border: 1px solid var(--border-light);
+      border-top: 3px solid var(--ink-dark);
+      box-shadow: 0 4px 20px rgba(44, 42, 41, 0.04);
+      margin-bottom: 18px;
+    }
+
+    header.hero {
+      text-align: center;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--border-light);
+      margin-bottom: 20px;
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      font-size: 23px;
+      font-weight: 600;
+      letter-spacing: 0.14em;
+      color: var(--ink-dark);
+    }
+
+    .subtitle {
+      margin: 0;
+      font-size: 13px;
+      color: var(--ink-muted);
+      letter-spacing: 0.06em;
+    }
+
+    .stats {
+      display: flex;
+      gap: 12px;
+      justify-content: center;
+    }
+
+    .stat-box {
+      flex: 1;
+      border: 1px solid var(--border-light);
+      background: #faf9f7;
+      padding: 12px 8px;
+      text-align: center;
+    }
+
+    .stat-num {
+      font-size: 24px;
+      font-weight: 600;
+      color: var(--ink-dark);
+      font-family: "Georgia", serif;
+    }
+
+    .stat-label {
+      font-size: 12px;
+      color: var(--ink-muted);
+      letter-spacing: 0.08em;
+      margin-top: 2px;
+    }
+
+    .tabs {
+      display: flex;
+      border: 1px solid var(--ink-dark);
+      margin-bottom: 18px;
+      background: #fff;
+    }
+
+    .tab {
+      flex: 1;
+      padding: 12px 8px;
+      border: none;
+      background: transparent;
+      font-family: inherit;
+      font-size: 15px;
+      letter-spacing: 0.06em;
+      color: var(--ink-muted);
+      cursor: pointer;
+      transition: background 0.2s, color 0.2s;
+    }
+
+    .tab.active {
+      background: var(--ink-dark);
+      color: #fff;
+    }
+
+    label {
+      display: block;
+      margin-top: 16px;
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      color: var(--ink-dark);
+    }
+
+    label .req {
+      color: var(--accent-gold);
+      margin-left: 2px;
+    }
+
+    input, select, textarea {
+      width: 100%;
+      padding: 10px 12px;
+      margin-top: 6px;
+      border: 1px solid var(--border-light);
+      background: #fcfcfb;
+      font-family: "Microsoft JhengHei", sans-serif;
+      font-size: 15px;
+      color: var(--ink-dark);
+      border-radius: 0;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    input:focus, select:focus, textarea:focus {
+      border-color: var(--accent-gold);
+      background: #fff;
+    }
+
+    .radio-group {
+      display: flex;
+      gap: 10px;
+      margin-top: 8px;
+    }
+
+    .radio-card {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 10px;
+      border: 1px solid var(--border-light);
+      background: #fcfcfb;
+      cursor: pointer;
+      font-family: "Microsoft JhengHei", sans-serif;
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .radio-card input {
+      width: auto;
+      margin: 0;
+    }
+
+    .radio-card.selected {
+      border-color: var(--ink-dark);
+      background: #f3f0ea;
+    }
+
+    button.primary {
+      width: 100%;
+      margin-top: 22px;
+      padding: 13px;
+      background: var(--ink-dark);
+      color: #fff;
+      border: 1px solid var(--ink-dark);
+      font-family: inherit;
+      font-size: 15px;
+      letter-spacing: 0.14em;
+      cursor: pointer;
+      transition: opacity 0.2s;
+    }
+
+    button.primary:hover { opacity: 0.9; }
+    button.primary:disabled { background: #9c9791; border-color: #9c9791; cursor: not-allowed; }
+
+    .lookup-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 6px;
+    }
+    .lookup-row input { margin-top: 0; flex: 1; }
+    .lookup-row button.primary { width: 96px; margin-top: 0; padding: 10px; letter-spacing: 0.08em; }
+
+    .record {
+      border: 1px solid var(--border-light);
+      padding: 16px;
+      margin-top: 14px;
+      background: #faf9f7;
+      font-family: "Microsoft JhengHei", sans-serif;
+    }
+
+    .record-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--border-light);
+      padding-bottom: 8px;
+      margin-bottom: 10px;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 10px;
+      font-size: 12px;
+      letter-spacing: 0.04em;
+    }
+    .b-yes { background: var(--status-yes-bg); color: var(--status-yes-text); border: 1px solid #c5d6c8; }
+    .b-no { background: var(--status-no-bg); color: var(--status-no-text); border: 1px solid #dcd6cf; }
+
+    .msg {
+      margin-top: 14px;
+      font-size: 14px;
+      text-align: center;
+      letter-spacing: 0.04em;
+    }
+    .err { color: #8c3b32; }
+    .ok { color: var(--status-yes-text); font-weight: 600; }
+
+    .hidden { display: none; }
+
+    footer {
+      text-align: center;
+      font-size: 12px;
+      color: var(--ink-muted);
+      margin-top: 8px;
+      letter-spacing: 0.06em;
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+  <div class="card">
+    <header class="hero">
+      <h1>追思會出席登記</h1>
+      <p class="subtitle">謹備追思會場・敬請撥冗回覆出席人數</p>
+    </header>
+    <div class="stats">
+      <div class="stat-box">
+        <div class="stat-num" id="sGroups">—</div>
+        <div class="stat-label">預計出席組數</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-num" id="sPeople">—</div>
+        <div class="stat-label">預計出席總人數</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('reg', this)">一、填寫出席回覆</button>
+    <button class="tab" onclick="switchTab('edit', this)">二、查詢或修改回覆</button>
+  </div>
+
+  <!-- 出席回覆表單 -->
+  <div id="tab-reg" class="card">
+    <form id="rsvpForm">
+      <label style="margin-top:0;">出席意願<span class="req">*</span></label>
+      <div class="radio-group">
+        <label class="radio-card selected" id="optYes">
+          <input type="radio" name="attending" value="預計出席" checked> 預計出席
+        </label>
+        <label class="radio-card" id="optNo">
+          <input type="radio" name="attending" value="不克出席"> 不克出席
+        </label>
+      </div>
+
+      <label>代表人姓名<span class="req">*</span></label>
+      <input type="text" name="name" required placeholder="請輸入您的姓名">
+
+      <label>單位／關係</label>
+      <input type="text" name="relation" placeholder="選填（如：親友、公司同仁、協會）">
+
+      <label>聯絡手機<span class="req">*</span>（供後續查詢或修改使用）</label>
+      <input type="tel" name="phone" required placeholder="請輸入手機號碼（例如：0912345678）">
+
+      <div id="countFields">
+        <label>預計出席人數（含本人）<span class="req">*</span></label>
+        <input type="number" name="people" id="peopleInput" min="1" value="1" required>
+      </div>
+
+      <label>備註</label>
+      <textarea name="note" rows="2" placeholder="如有其他需要協助事項或追思留言請填寫"></textarea>
+
+      <button type="submit" class="primary" id="submitBtn">確認送出回覆</button>
+    </form>
+    <div id="regResult" class="hidden"></div>
+  </div>
+
+  <!-- 查詢或修改回覆 -->
+  <div id="tab-edit" class="card hidden">
+    <label style="margin-top:0;">請輸入登記時填寫的手機號碼</label>
+    <div class="lookup-row">
+      <input type="tel" id="searchPhone" placeholder="09xxxxxxxx">
+      <button type="button" class="primary" id="lookupBtn">查詢</button>
+    </div>
+    <div id="lookupResult"></div>
+  </div>
+
+  <footer>感謝您的關懷與追思</footer>
+</div>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
+  import {
+    getFirestore,
+    collection,
+    addDoc,
+    getDocs,
+    query,
+    where,
+    doc,
+    updateDoc,
+    serverTimestamp
+  } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyCDuEufPq4cICQv4_UYHPtE3k8pMqknLeY",
+    authDomain: "family-travel-e5912.firebaseapp.com",
+    projectId: "family-travel-e5912",
+    storageBucket: "family-travel-e5912.firebasestorage.app",
+    messagingSenderId: "986096059917",
+    appId: "1:986096059917:web:9927622a04925b0173b744",
+    measurementId: "G-E5BS5Q8KSN"
+  };
+
+  const COLLECTION_NAME = "memorial_rsvp";
+  const app = initializeApp(firebaseConfig);
+  const db = getFirestore(app);
+  const colRef = collection(db, COLLECTION_NAME);
+
+  // 切換頁籤
+  window.switchTab = function(id, el) {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    el.classList.add('active');
+    document.getElementById('tab-reg').classList.toggle('hidden', id !== 'reg');
+    document.getElementById('tab-edit').classList.toggle('hidden', id !== 'edit');
+  };
+
+  // 出席選項切換顯示人數欄位
+  const radios = document.querySelectorAll('input[name="attending"]');
+  radios.forEach(r => {
+    r.addEventListener('change', () => {
+      const isYes = r.value === '預計出席';
+      document.getElementById('optYes').classList.toggle('selected', isYes);
+      document.getElementById('optNo').classList.toggle('selected', !isYes);
+      document.getElementById('countFields').classList.toggle('hidden', !isYes);
+      document.getElementById('peopleInput').required = isYes;
+    });
+  });
+
+  // 載入公開統計
+  async function loadStats() {
+    try {
+      const snap = await getDocs(colRef);
+      let groups = 0;
+      let totalPeople = 0;
+      snap.forEach(d => {
+        const data = d.data();
+        if (data && data.attending === '預計出席') {
+          groups++;
+          totalPeople += Number(data.people) || 0;
+        }
+      });
+      document.getElementById('sGroups').innerText = groups;
+      document.getElementById('sPeople').innerText = totalPeople;
+    } catch (err) {
+      document.getElementById('sGroups').innerText = '—';
+      document.getElementById('sPeople').innerText = '—';
+    }
+  }
+
+  // 送出出席回覆
+  document.getElementById('rsvpForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('submitBtn');
+    btn.disabled = true;
+    btn.innerText = '資料登錄中...';
+
+    const fd = new FormData(e.target);
+    const phone = String(fd.get('phone') || '').replace(/\D/g, '');
+    if (!phone) {
+      alert('請輸入有效的手機號碼');
+      btn.disabled = false;
+      btn.innerText = '確認送出回覆';
+      return;
+    }
+
+    const attending = String(fd.get('attending'));
+    const people = attending === '預計出席' ? Math.max(1, Number(fd.get('people')) || 1) : 0;
+
+    try {
+      await addDoc(colRef, {
+        name: String(fd.get('name') || '').trim(),
+        relation: String(fd.get('relation') || '').trim() || '
