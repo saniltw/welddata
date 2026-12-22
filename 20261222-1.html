@@ -4,6 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>追思會出席人數統計</title>
+  <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
   <style>
     :root {
       --bg-color: #f4f2ee;
@@ -239,10 +241,10 @@
       text-align: center;
       letter-spacing: 0.04em;
     }
-    .err { color: #8c3b32; }
+    .err { color: #8c3b32; font-weight: 600; }
     .ok { color: var(--status-yes-text); font-weight: 600; }
 
-    .hidden { display: none; }
+    .hidden { display: none !important; }
 
     footer {
       text-align: center;
@@ -250,6 +252,66 @@
       color: var(--ink-muted);
       margin-top: 8px;
       letter-spacing: 0.06em;
+    }
+
+    /* 確認視窗 Modal */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(44, 42, 41, 0.55);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 999;
+    }
+
+    .modal-box {
+      background: var(--card-bg);
+      width: 100%;
+      max-width: 380px;
+      border: 1px solid var(--border-light);
+      border-top: 4px solid var(--ink-dark);
+      padding: 28px 24px 24px;
+      text-align: center;
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.18);
+    }
+
+    .modal-icon {
+      width: 48px;
+      height: 48px;
+      line-height: 46px;
+      margin: 0 auto 14px;
+      border-radius: 50%;
+      border: 1.5px solid var(--accent-gold);
+      color: var(--accent-gold);
+      font-size: 24px;
+      font-family: "Microsoft JhengHei", sans-serif;
+    }
+
+    .modal-title {
+      margin: 0 0 12px;
+      font-size: 20px;
+      letter-spacing: 0.12em;
+      color: var(--ink-dark);
+    }
+
+    .modal-detail {
+      background: #faf9f7;
+      border: 1px solid var(--border-light);
+      padding: 12px 14px;
+      margin: 14px 0 18px;
+      text-align: left;
+      font-family: "Microsoft JhengHei", sans-serif;
+      font-size: 14px;
+      line-height: 1.85;
+      color: var(--ink-dark);
+    }
+
+    .modal-note {
+      font-size: 13px;
+      color: var(--ink-muted);
+      margin: 0 0 18px;
     }
   </style>
 </head>
@@ -273,8 +335,8 @@
   </div>
 
   <div class="tabs">
-    <button class="tab active" onclick="switchTab('reg', this)">一、填寫出席回覆</button>
-    <button class="tab" onclick="switchTab('edit', this)">二、查詢或修改回覆</button>
+    <button class="tab active" type="button" onclick="switchTab('reg', this)">一、填寫出席回覆</button>
+    <button class="tab" type="button" onclick="switchTab('edit', this)">二、查詢或修改回覆</button>
   </div>
 
   <!-- 出席回覆表單 -->
@@ -325,20 +387,18 @@
   <footer>感謝您的關懷與追思</footer>
 </div>
 
-<script type="module">
-  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
-  import {
-    getFirestore,
-    collection,
-    addDoc,
-    getDocs,
-    query,
-    where,
-    doc,
-    updateDoc,
-    serverTimestamp
-  } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
+<!-- 報名成功確認視窗 -->
+<div id="confirmModal" class="modal-overlay hidden">
+  <div class="modal-box">
+    <div class="modal-icon">✓</div>
+    <h2 class="modal-title" id="modalTitle">回覆已收到</h2>
+    <div class="modal-detail" id="modalDetail"></div>
+    <p class="modal-note">如需調整人數，隨時可至「查詢或修改回覆」以手機號碼更新。</p>
+    <button type="button" class="primary" style="margin-top:0;" id="closeModalBtn">確 認</button>
+  </div>
+</div>
 
+<script>
   const firebaseConfig = {
     apiKey: "AIzaSyCDuEufPq4cICQv4_UYHPtE3k8pMqknLeY",
     authDomain: "family-travel-e5912.firebaseapp.com",
@@ -350,21 +410,41 @@
   };
 
   const COLLECTION_NAME = "memorial_rsvp";
-  const app = initializeApp(firebaseConfig);
-  const db = getFirestore(app);
-  const colRef = collection(db, COLLECTION_NAME);
+  firebase.initializeApp(firebaseConfig);
+  const db = firebase.firestore();
+  const colRef = db.collection(COLLECTION_NAME);
 
   // 切換頁籤
-  window.switchTab = function(id, el) {
+  function switchTab(id, el) {
     document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
     el.classList.add('active');
     document.getElementById('tab-reg').classList.toggle('hidden', id !== 'reg');
     document.getElementById('tab-edit').classList.toggle('hidden', id !== 'edit');
-  };
+  }
+
+  // 顯示頁面下方狀態訊息
+  function showMsg(text, isErr) {
+    const box = document.getElementById('regResult');
+    box.classList.remove('hidden');
+    box.innerHTML = `<div class="msg ${isErr ? 'err' : 'ok'}">${text}</div>`;
+  }
+
+  // 開啟與關閉確認視窗
+  function openConfirmModal(title, detailHtml) {
+    document.getElementById('modalTitle').innerText = title;
+    document.getElementById('modalDetail').innerHTML = detailHtml;
+    document.getElementById('confirmModal').classList.remove('hidden');
+  }
+  function closeConfirmModal() {
+    document.getElementById('confirmModal').classList.add('hidden');
+  }
+  document.getElementById('closeModalBtn').addEventListener('click', closeConfirmModal);
+  document.getElementById('confirmModal').addEventListener('click', function(e) {
+    if (e.target === this) closeConfirmModal();
+  });
 
   // 出席選項切換顯示人數欄位
-  const radios = document.querySelectorAll('input[name="attending"]');
-  radios.forEach(r => {
+  document.querySelectorAll('input[name="attending"]').forEach(r => {
     r.addEventListener('change', () => {
       const isYes = r.value === '預計出席';
       document.getElementById('optYes').classList.toggle('selected', isYes);
@@ -375,9 +455,8 @@
   });
 
   // 載入公開統計
-  async function loadStats() {
-    try {
-      const snap = await getDocs(colRef);
+  function loadStats() {
+    colRef.get().then(snap => {
       let groups = 0;
       let totalPeople = 0;
       snap.forEach(d => {
@@ -389,32 +468,138 @@
       });
       document.getElementById('sGroups').innerText = groups;
       document.getElementById('sPeople').innerText = totalPeople;
-    } catch (err) {
+    }).catch(err => {
+      console.error('loadStats error:', err);
       document.getElementById('sGroups').innerText = '—';
       document.getElementById('sPeople').innerText = '—';
-    }
+    });
   }
 
   // 送出出席回覆
-  document.getElementById('rsvpForm').addEventListener('submit', async (e) => {
+  document.getElementById('rsvpForm').addEventListener('submit', async function(e) {
     e.preventDefault();
     const btn = document.getElementById('submitBtn');
     btn.disabled = true;
     btn.innerText = '資料登錄中...';
-
-    const fd = new FormData(e.target);
-    const phone = String(fd.get('phone') || '').replace(/\D/g, '');
-    if (!phone) {
-      alert('請輸入有效的手機號碼');
-      btn.disabled = false;
-      btn.innerText = '確認送出回覆';
-      return;
-    }
-
-    const attending = String(fd.get('attending'));
-    const people = attending === '預計出席' ? Math.max(1, Number(fd.get('people')) || 1) : 0;
+    showMsg('正在寫入資料，請稍候...');
 
     try {
-      await addDoc(colRef, {
-        name: String(fd.get('name') || '').trim(),
-        relation: String(fd.get('relation') || '').trim() || '
+      const fd = new FormData(e.target);
+      const name = String(fd.get('name') || '').trim();
+      const relation = String(fd.get('relation') || '').trim() || '—';
+      const phone = String(fd.get('phone') || '').replace(/\D/g, '');
+      if (!phone) throw new Error('請輸入有效的手機號碼');
+
+      const attending = String(fd.get('attending'));
+      const people = attending === '預計出席' ? Math.max(1, Number(fd.get('people')) || 1) : 0;
+
+      await colRef.add({
+        name: name,
+        relation: relation,
+        phone: phone,
+        attending: attending,
+        people: people,
+        note: String(fd.get('note') || '').trim(),
+        createdAt: firebase.firestore.FieldValue.serverTimestamp()
+      });
+
+      e.target.reset();
+      document.getElementById('optYes').classList.add('selected');
+      document.getElementById('optNo').classList.remove('selected');
+      document.getElementById('countFields').classList.remove('hidden');
+      document.getElementById('regResult').classList.add('hidden');
+      loadStats();
+
+      // 跳出確認視窗
+      const detailHtml = attending === '預計出席'
+        ? `<strong>姓名：</strong>${name}<br><strong>單位／關係：</strong>${relation}<br><strong>出席狀態：</strong>預計出席<br><strong>出席人數：</strong>${people} 位`
+        : `<strong>姓名：</strong>${name}<br><strong>單位／關係：</strong>${relation}<br><strong>出席狀態：</strong>不克出席`;
+      openConfirmModal(attending === '預計出席' ? '報名成功' : '已收到回覆', detailHtml);
+    } catch (err) {
+      showMsg('送出失敗：' + err.message, true);
+    } finally {
+      btn.disabled = false;
+      btn.innerText = '確認送出回覆';
+    }
+  });
+
+  // 查詢與修改回覆
+  async function doLookup() {
+    const phone = document.getElementById('searchPhone').value.replace(/\D/g, '');
+    const box = document.getElementById('lookupResult');
+    if (!phone) {
+      box.innerHTML = '<div class="msg err">請輸入登記時的手機號碼</div>';
+      return;
+    }
+    box.innerHTML = '<div class="msg">查詢資料中...</div>';
+
+    try {
+      const snap = await colRef.where('phone', '==', phone).get();
+      if (snap.empty) {
+        box.innerHTML = '<div class="msg err">查無此手機號碼的回覆紀錄</div>';
+        return;
+      }
+
+      const items = [];
+      snap.forEach(d => items.push({ id: d.id, ...d.data() }));
+
+      box.innerHTML = items.map(r => {
+        const isYes = r.attending === '預計出席';
+        return `
+          <div class="record">
+            <div class="record-header">
+              <strong>${r.name}</strong>
+              <span class="badge ${isYes ? 'b-yes' : 'b-no'}">${r.attending}${isYes ? `（${r.people} 位）` : ''}</span>
+            </div>
+            <form class="edit-form" data-id="${r.id}" data-name="${r.name}">
+              <label style="margin-top:4px;">更新出席意願</label>
+              <select name="attending">
+                <option value="預計出席" ${isYes ? 'selected' : ''}>預計出席</option>
+                <option value="不克出席" ${!isYes ? 'selected' : ''}>不克出席</option>
+              </select>
+              <label>預計出席人數</label>
+              <input type="number" name="people" min="0" value="${r.people || 0}">
+              <label>備註</label>
+              <textarea name="note" rows="2">${r.note || ''}</textarea>
+              <button type="submit" class="primary">儲存更新</button>
+            </form>
+          </div>
+        `;
+      }).join('');
+
+      document.querySelectorAll('.edit-form').forEach(formEl => {
+        formEl.addEventListener('submit', async function(ev) {
+          ev.preventDefault();
+          const docId = formEl.getAttribute('data-id');
+          const name = formEl.getAttribute('data-name');
+          const fd = new FormData(formEl);
+          const att = String(fd.get('attending'));
+          const ppl = att === '預計出席' ? Math.max(1, Number(fd.get('people')) || 1) : 0;
+          try {
+            await colRef.doc(docId).update({
+              attending: att,
+              people: ppl,
+              note: String(fd.get('note') || '').trim(),
+              updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+            });
+            loadStats();
+            doLookup();
+            const detailHtml = att === '預計出席'
+              ? `<strong>姓名：</strong>${name}<br><strong>更新狀態：</strong>預計出席<br><strong>出席人數：</strong>${ppl} 位`
+              : `<strong>姓名：</strong>${name}<br><strong>更新狀態：</strong>不克出席`;
+            openConfirmModal('更新成功', detailHtml);
+          } catch (err) {
+            alert('更新失敗：' + err.message);
+          }
+        });
+      });
+    } catch (err) {
+      box.innerHTML = `<div class="msg err">查詢失敗：${err.message}</div>`;
+    }
+  }
+  document.getElementById('lookupBtn').addEventListener('click', doLookup);
+
+  loadStats();
+</script>
+</body>
+</html>
