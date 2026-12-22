@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>追思管理後台（花柱對帳／出席統計）</title>
+  <!-- 改用 Firebase compat 版本，支援直接雙擊本機 HTML 或部署至靜態空間 -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
+  <style>
+    :root {
+      --bg-color: #f4f2ee;
+      --card-bg: #ffffff;
+      --ink-dark: #2c2a29;
+      --ink-muted: #68635e;
+      --accent-gold: #8c7a5b;
+      --border-light: #e0dbd2;
+      --status-wait-bg: #f5efe6;
+      --status-wait-text: #7a5c32;
+      --status-check-bg: #e8edf2;
+      --status-check-text: #34495e;
+      --status-ok-bg: #eaf0eb;
+      --status-ok-text: #2e5939;
+      --status-no-bg: #f3efec;
+      --status-no-text: #6b635b;
+      --danger: #8c3b32;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      font-family: "Microsoft JhengHei", "Noto Serif TC", sans-serif;
+      background-color: var(--bg-color);
+      color: var(--ink-dark);
+      margin: 0;
+      padding: 24px 16px;
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 1180px;
+      margin: 0 auto;
+    }
+
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--border-light);
+      border-top: 3px solid var(--ink-dark);
+      padding: 22px 24px;
+      margin-bottom: 18px;
+      box-shadow: 0 4px 16px rgba(44, 42, 41, 0.04);
+    }
+
+    header.top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      border-bottom: 1px solid var(--border-light);
+      padding-bottom: 16px;
+      margin-bottom: 18px;
+    }
+
+    header.top h1 {
+      margin: 0;
+      font-family: "Noto Serif TC", "PMingLiU", serif;
+      font-size: 22px;
+      letter-spacing: 0.12em;
+    }
+
+    header.top .sub {
+      font-size: 13px;
+      color: var(--ink-muted);
+      margin-top: 4px;
+    }
+
+    .nav-tabs {
+      display: flex;
+      border: 1px solid var(--ink-dark);
+      margin-bottom: 18px;
+      background: #fff;
+    }
+
+    .nav-tab {
+      flex: 1;
+      padding: 12px 10px;
+      border: none;
+      background: transparent;
+      font-family: "Noto Serif TC", "Microsoft JhengHei", serif;
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      color: var(--ink-muted);
+      cursor: pointer;
+      transition: background 0.2s, color 0.2s;
+    }
+
+    .nav-tab.active {
+      background: var(--ink-dark);
+      color: #fff;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px;
+    }
+
+    .stat-box {
+      border: 1px solid var(--border-light);
+      background: #faf9f7;
+      padding: 12px 14px;
+      text-align: center;
+    }
+
+    .stat-num {
+      font-size: 22px;
+      font-weight: 700;
+      color: var(--ink-dark);
+      font-family: "Georgia", serif;
+    }
+
+    .stat-num.gold { color: var(--accent-gold); }
+    .stat-num.ok { color: var(--status-ok-text); }
+    .stat-num.wait { color: var(--status-wait-text); }
+
+    .stat-label {
+      font-size: 12px;
+      color: var(--ink-muted);
+      margin-top: 2px;
+      letter-spacing: 0.04em;
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+
+    .filters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    input[type="text"], select {
+      padding: 8px 12px;
+      border: 1px solid var(--border-light);
+      background: #fcfcfb;
+      font-family: inherit;
+      font-size: 14px;
+      color: var(--ink-dark);
+      outline: none;
+    }
+
+    input[type="text"]:focus, select:focus {
+      border-color: var(--accent-gold);
+    }
+
+    .btn {
+      padding: 8px 14px;
+      border: 1px solid var(--ink-dark);
+      background: var(--ink-dark);
+      color: #fff;
+      font-family: inherit;
+      font-size: 13px;
+      letter-spacing: 0.04em;
+      cursor: pointer;
+    }
+
+    .btn:hover { opacity: 0.88; }
+    .btn-outline { background: #fff; color: var(--ink-dark); border-color: var(--border-light); }
+    .btn-outline:hover { border-color: var(--ink-dark); }
+    .btn-ok { background: var(--status-ok-text); border-color: var(--status-ok-text); padding: 5px 10px; font-size: 12px; }
+    .btn-wait { background: #fff; color: var(--status-wait-text); border-color: #d4c4ab; padding: 5px 10px; font-size: 12px; }
+    .btn-del { background: #fff; color: var(--danger); border-color: #dfc3c0; padding: 5px 10px; font-size: 12px; }
+
+    .table-wrap { overflow-x: auto; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+      min-width: 820px;
+    }
+
+    th, td {
+      border-bottom: 1px solid var(--border-light);
+      padding: 10px 8px;
+      text-align: left;
+      vertical-align: middle;
+    }
+
+    th {
+      background: #f8f6f2;
+      color: var(--ink-dark);
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+    }
+
+    tbody tr:hover { background: #faf9f6; }
+
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
+    .center { text-align: center; }
+
+    .badge {
+      display: inline-block;
+      padding: 3px 9px;
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    .b-wait { background: var(--status-wait-bg); color: var(--status-wait-text); border: 1px solid #e2d5c1; }
+    .b-check { background: var(--status-check-bg); color: var(--status-check-text); border: 1px solid #cbd5e1; }
+    .b-ok { background: var(--status-ok-bg); color: var(--status-ok-text); border: 1px solid #c5d6c8; }
+    .b-no { background: var(--status-no-bg); color: var(--status-no-text); border: 1px solid #dcd6cf; }
+
+    .actions {
+      display: flex;
+      gap: 6px;
+      flex-wrap: nowrap;
+      white-space: nowrap;
+    }
+
+    .empty {
+      text-align: center;
+      color: var(--ink-muted);
+      padding: 32px 0;
+    }
+
+    /* 密碼鎖遮罩 */
+    #authGate {
+      max-width: 400px;
+      margin: 80px auto;
+      text-align: center;
+    }
+    #authGate input {
+      width: 100%;
+      margin: 14px 0 12px;
+      text-align: center;
+      font-size: 16px;
+      letter-spacing: 0.2em;
+    }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+
+<!-- 簡易管理密碼鎖 -->
+<div id="authGate" class="card">
+  <h2 style="margin:0 0 6px; font-family:'Noto Serif TC',serif; letter-spacing:0.1em;">管理後台驗證</h2>
+  <p style="margin:0; font-size:13px; color:var(--ink-muted);">請輸入管理密碼以檢視對帳與出席資料</p>
+  <input type="password" id="pinInput" placeholder="請輸入密碼">
+  <button class="btn" style="width:100%; padding:11px;" id="unlockBtn">進入後台</button>
+  <div id="pinErr" style="color:var(--danger); font-size:13px; margin-top:10px;"></div>
+</div>
+
+<!-- 後台主畫面 -->
+<div id="adminApp" class="container hidden">
+  <div class="card">
+    <header class="top">
+      <div>
+        <h1>追思管理後台</h1>
+        <div class="sub">單價 NT$ 2,500／對 ｜ 玉山銀行（808）仁德分行 1137-979-030446</div>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button class="btn btn-outline" id="lockBtn">鎖定後台</button>
+      </div>
+    </header>
+
+    <div class="nav-tabs">
+      <button class="nav-tab active" type="button" onclick="switchSection('flower', this)">一、花柱敬獻對帳</button>
+      <button class="nav-tab" type="button" onclick="switchSection('rsvp', this)">二、追思會出席統計</button>
+    </div>
+
+    <!-- 花柱統計 -->
+    <div id="flowerStats" class="stats-grid">
+      <div class="stat-box"><div class="stat-num" id="stCount">0</div><div class="stat-label">總筆數</div></div>
+      <div class="stat-box"><div class="stat-num" id="stQty">0</div><div class="stat-label">總對數</div></div>
+      <div class="stat-box"><div class="stat-num gold" id="stTotal">0</div><div class="stat-label">應收總額（元）</div></div>
+      <div class="stat-box"><div class="stat-num ok" id="stPaid">0</div><div class="stat-label">已確認收款（元）</div></div>
+      <div class="stat-box"><div class="stat-num" id="stCheck">0</div><div class="stat-label">待核帳筆數</div></div>
+      <div class="stat-box"><div class="stat-num wait" id="stWait">0</div><div class="stat-label">待匯款筆數</div></div>
+    </div>
+
+    <!-- 追思會出席統計 -->
+    <div id="rsvpStats" class="stats-grid hidden">
+      <div class="stat-box"><div class="stat-num" id="rvTotalGroups">0</div><div class="stat-label">回覆總組數</div></div>
+      <div class="stat-box"><div class="stat-num ok" id="rvYesGroups">0</div><div class="stat-label">預計出席組數</div></div>
+      <div class="stat-box"><div class="stat-num gold" id="rvYesPeople">0</div><div class="stat-label">預計出席總人數</div></div>
+      <div class="stat-box"><div class="stat-num wait" id="rvNoGroups">0</div><div class="stat-label">不克出席組數</div></div>
+    </div>
+  </div>
+
+  <!-- 區塊一：花柱敬獻對帳 -->
+  <div id="sec-flower" class="card">
+    <div class="toolbar">
+      <div class="filters">
+        <select id="statusFilter">
+          <option value="all">全部狀態</option>
+          <option value="已回報待核帳">已回報待核帳</option>
+          <option value="待匯款">待匯款</option>
+          <option value="已確認收款">已確認收款</option>
+        </select>
+        <input type="text" id="searchInput" placeholder="搜尋姓名、單位、手機、後五碼..." style="min-width:240px;">
+        <button class="btn btn-outline" id="exportFlowerBtn">匯出花柱 CSV</button>
+      </div>
+      <div style="font-size:13px; color:var(--ink-muted);" id="liveFlowerHint">連線同步中...</div>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th class="center">#</th>
+            <th>單位／關係</th>
+            <th>姓名</th>
+            <th>職稱</th>
+            <th>聯絡手機</th>
+            <th class="num">對數</th>
+            <th class="num">應付金額</th>
+            <th class="center">狀態</th>
+            <th>匯款資訊（後五碼／日期／金額）</th>
+            <th>備註</th>
+            <th class="center">操作</th>
+          </tr>
+        </thead>
+        <tbody id="flowerTableBody">
+          <tr><td colspan="11" class="empty">讀取資料中...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- 區塊二：追思會出席統計 -->
+  <div id="sec-rsvp" class="card hidden">
+    <div class="toolbar">
+      <div class="filters">
+        <select id="rsvpFilter">
+          <option value="all">全部回覆</option>
+          <option value="預計出席">預計出席</option>
+          <option value="不克出席">不克出席</option>
+        </select>
+        <input type="text" id="rsvpSearch" placeholder="搜尋姓名、單位、手機、備註..." style="min-width:240px;">
+        <button class="btn btn-outline" id="exportRsvpBtn">匯出出席 CSV</button>
+      </div>
+      <div style="font-size:13px; color:var(--ink-muted);" id="liveRsvpHint">連線同步中...</div>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th class="center">#</th>
+            <th>代表人姓名</th>
+            <th>單位／關係</th>
+            <th>聯絡手機</th>
+            <th class="center">出席意願</th>
+            <th class="num">人數</th>
+            <th>備註</th>
+            <th class="center">操作</th>
+          </tr>
+        </thead>
+        <tbody id="rsvpTableBody">
+          <tr><td colspan="8" class="empty">讀取資料中...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+  // ===== 簡易管理密碼（請自行修改） =====
+  const ADMIN_PIN = "2026";
+
+  // ===== Firebase 專案設定 =====
+  const firebaseConfig = {
+    apiKey: "AIzaSyCDuEufPq4cICQv4_UYHPtE3k8pMqknLeY",
+    authDomain: "family-travel-e5912.firebaseapp.com",
+    projectId: "family-travel-e5912",
+    storageBucket: "family-travel-e5912.firebasestorage.app",
+    messagingSenderId: "986096059917",
+    appId: "1:986096059917:web:9927622a04925b0173b744",
+    measurementId: "G-E5BS5Q8KSN"
+  };
+
+  const FLOWER_COL = "flower_pillars";
+  const RSVP_COL = "memorial_rsvp";
+  const UNIT_PRICE = 2500;
+
+  let initialized = false;
+  let unsubFlower = null;
+  let unsubRsvp = null;
+  let flowerRows = [];
+  let rsvpRows = [];
+
+  // 切換主分頁
+  function switchSection(sec, el) {
+    document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+    el.classList.add('active');
+    const isFlower = sec === 'flower';
+    document.getElementById('sec-flower').classList.toggle('hidden', !isFlower);
+    document.getElementById('flowerStats').classList.toggle('hidden', !isFlower);
+    document.getElementById('sec-rsvp').classList.toggle('hidden', isFlower);
+    document.getElementById('rsvpStats').classList.toggle('hidden', isFlower);
+  }
+
+  // 密碼鎖邏輯
+  function unlock() {
+    const val = document.getElementById('pinInput').value.trim();
+    if (val === ADMIN_PIN) {
+      sessionStorage.setItem('fp_admin_unlocked', '1');
+      document.getElementById('authGate').classList.add('hidden');
+      document.getElementById('adminApp').classList.remove('hidden');
+      startListening();
+    } else {
+      document.getElementById('pinErr').innerText = '密碼錯誤，請重新輸入';
+    }
+  }
+  document.getElementById('unlockBtn').addEventListener('click', unlock);
+  document.getElementById('pinInput').addEventListener('keydown', e => {
+    if (e.key === 'Enter') unlock();
+  });
+  document.getElementById('lockBtn').addEventListener('click', () => {
+    sessionStorage.removeItem('fp_admin_unlocked');
+    if (unsubFlower) unsubFlower();
+    if (unsubRsvp) unsubRsvp();
+    location.reload();
+  });
+
+  if (sessionStorage.getItem('fp_admin_unlocked') === '1') {
+    document.getElementById('authGate').classList.add('hidden');
+    document.getElementById('adminApp').classList.remove('hidden');
+    startListening();
+  }
+
+  function startListening() {
+    if (!initialized) {
+      firebase.initializeApp(firebaseConfig);
+      initialized = true;
+    }
+    const db = firebase.firestore();
+
+    // 監聽花柱資料
+    unsubFlower = db.collection(FLOWER_COL).onSnapshot(snap => {
+      const list = [];
+      snap.forEach(d => {
+        const data = d.data();
+        const qty = Number(data.qty) || 0;
+        const amount = Number(data.amount) || qty * UNIT_PRICE;
+        list.push({
+          id: d.id,
+          relation: data.relation || '—',
+          name: data.name || '',
+          title: data.title || '—',
+          phone: data.phone || '',
+          qty,
+          amount,
+          status: data.status || '待匯款',
+          last5: data.last5 || '',
+          payDate: data.payDate || '',
+          payAmount: data.payAmount != null ? Number(data.payAmount) : null,
+          note: data.note || '',
+          createdMs: data.createdAt && data.createdAt.toMillis ? data.createdAt.toMillis() : 0
+        });
+      });
+      list.sort((a, b) => b.createdMs - a.createdMs);
+      flowerRows = list;
+      document.getElementById('liveFlowerHint').innerText = `即時同步中（${new Date().toLocaleTimeString('zh-TW')}）`;
+      renderFlowerStats();
+      renderFlowerTable();
+    }, err => {
+      document.getElementById('liveFlowerHint').innerText = '讀取失敗：' + err.message;
+    });
+
+    // 監聽追思會出席資料
+    unsubRsvp = db.collection(RSVP_COL).onSnapshot(snap => {
+      const list = [];
+      snap.forEach(d => {
+        const data = d.data();
+        list.push({
+          id: d.id,
+          name: data.name || '',
+          relation: data.relation || '—',
+          phone: data.phone || '',
+          attending: data.attending || '預計出席',
+          people: Number(data.people) || 0,
+          note: data.note || '',
+          createdMs: data.createdAt && data.createdAt.toMillis ? data.createdAt.toMillis() : 0
+        });
+      });
+      list.sort((a, b) => b.createdMs - a.createdMs);
+      rsvpRows = list;
+      document.getElementById('liveRsvpHint').innerText = `即時同步中（${new Date().toLocaleTimeString('zh-TW')}）`;
+      renderRsvpStats();
+      renderRsvpTable();
+    }, err => {
+      document.getElementById('liveRsvpHint').innerText = '讀取失敗：' + err.message;
+    });
+  }
+
+  // ===== 花柱渲染 =====
+  function renderFlowerStats() {
+    let totalQty = 0, totalAmount = 0, paidAmount = 0, checkCnt = 0, waitCnt = 0;
+    flowerRows.forEach(r => {
+      totalQty += r.qty;
+      totalAmount += r.amount;
+      if (r.status === '已確認收款') paidAmount += (r.payAmount != null ? r.payAmount : r.amount);
+      else if (r.status === '已回報待核帳') checkCnt++;
+      else waitCnt++;
+    });
+    document.getElementById('stCount').innerText = flowerRows.length;
+    document.getElementById('stQty').innerText = totalQty;
+    document.getElementById('stTotal').innerText = totalAmount.toLocaleString();
+    document.getElementById('stPaid').innerText = paidAmount.toLocaleString();
+    document.getElementById('stCheck').innerText = checkCnt;
+    document.getElementById('stWait').innerText = waitCnt;
+  }
+
+  function renderFlowerTable() {
+    const statusF = document.getElementById('statusFilter').value;
+    const kw = document.getElementById('searchInput').value.trim().toLowerCase();
+    const filtered = flowerRows.filter(r => {
+      if (statusF !== 'all' && r.status !== statusF) return false;
+      if (!kw) return true;
+      return `${r.relation} ${r.name} ${r.title} ${r.phone} ${r.last5} ${r.note}`.toLowerCase().includes(kw);
+    });
+
+    const tbody = document.getElementById('flowerTableBody');
+    if (!filtered.length) {
+      tbody.innerHTML = '<tr><td colspan="11" class="empty">目前沒有符合條件的資料</td></tr>';
+      return;
+    }
+
+    const db = firebase.firestore();
+    tbody.innerHTML = filtered.map((r, i) => {
+      const bCls = r.status === '已確認收款' ? 'b-ok' : (r.status === '已回報待核帳' ? 'b-check' : 'b-wait');
+      const payInfo = r.last5
+        ? `<strong>${escapeHtml(r.last5)}</strong> ／ ${escapeHtml(r.payDate || '—')} ／ NT$ ${(r.payAmount || 0).toLocaleString()}`
+        : '<span style="color:#9c9791;">尚未回報</span>';
+      return `
+        <tr>
+          <td class="center">${i + 1}</td>
+          <td>${escapeHtml(r.relation)}</td>
+          <td><strong>${escapeHtml(r.name)}</strong></td>
+          <td>${escapeHtml(r.title)}</td>
+          <td>${escapeHtml(r.phone)}</td>
+          <td class="num">${r.qty}</td>
+          <td class="num">NT$ ${r.amount.toLocaleString()}</td>
+          <td class="center"><span class="badge ${bCls}">${escapeHtml(r.status)}</span></td>
+          <td>${payInfo}</td>
+          <td>${escapeHtml(r.note)}</td>
+          <td class="center">
+            <div class="actions">
+              ${r.status !== '已確認收款'
+                ? `<button class="btn btn-ok" data-f-act="ok" data-id="${r.id}">確認收款</button>`
+                : `<button class="btn btn-wait" data-f-act="wait" data-id="${r.id}">改回待匯</button>`
+              }
+              <button class="btn btn-del" data-f-act="del" data-id="${r.id}" data-name="${escapeHtml(r.name)}">刪除</button>
+            </div>
+          </td>
+        </tr>`;
+    }).join('');
+
+    tbody.querySelectorAll('button[data-f-act]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const act = btn.getAttribute('data-f-act');
+        const id = btn.getAttribute('data-id');
+        if (act === 'ok') {
+          await db.collection(FLOWER_COL).doc(id).update({ status: '已確認收款', updatedAt: firebase.firestore.FieldValue.serverTimestamp() });
+        } else if (act === 'wait') {
+          if (!confirm('確定要將此筆狀態改回「待匯款」嗎？')) return;
+          await db.collection(FLOWER_COL).doc(id).update({ status: '待匯款', updatedAt: firebase.firestore.FieldValue.serverTimestamp() });
+        } else if (act === 'del') {
+          if (!confirm(`確定要刪除「${btn.getAttribute('data-name')}」的這筆花柱紀錄嗎？`)) return;
+          await db.collection(FLOWER_COL).doc(id).delete();
+        }
+      });
+    });
+  }
+
+  // ===== 追思會出席渲染 =====
+  function renderRsvpStats() {
+    let yesGroups = 0, yesPeople = 0, noGroups = 0;
+    rsvpRows.forEach(r => {
+      if (r.attending === '預計出席') {
+        yesGroups++;
+        yesPeople += r.people;
+      } else {
+        noGroups++;
+      }
+    });
+    document.getElementById('rvTotalGroups').innerText = rsvpRows.length;
+    document.getElementById('rvYesGroups').innerText = yesGroups;
+    document.getElementById('rvYesPeople').innerText = yesPeople;
+    document.getElementById('rvNoGroups').innerText = noGroups;
+  }
+
+  function renderRsvpTable() {
+    const f = document.getElementById('rsvpFilter').value;
+    const kw = document.getElementById('rsvpSearch').value.trim().toLowerCase();
+    const filtered = rsvpRows.filter(r => {
+      if (f !== 'all' && r.attending !== f) return false;
+      if (!kw) return true;
+      return `${r.name} ${r.relation} ${r.phone} ${r.note}`.toLowerCase().includes(kw);
+    });
+
+    const tbody = document.getElementById('rsvpTableBody');
+    if (!filtered.length) {
+      tbody.innerHTML = '<tr><td colspan="8" class="empty">目前沒有符合條件的資料</td></tr>';
+      return;
+    }
+
+    const db = firebase.firestore();
+    tbody.innerHTML = filtered.map((r, i) => {
+      const isYes = r.attending === '預計出席';
+      return `
+        <tr>
+          <td class="center">${i + 1}</td>
+          <td><strong>${escapeHtml(r.name)}</strong></td>
+          <td>${escapeHtml(r.relation)}</td>
+          <td>${escapeHtml(r.phone)}</td>
+          <td class="center"><span class="badge ${isYes ? 'b-ok' : 'b-no'}">${escapeHtml(r.attending)}</span></td>
+          <td class="num">${isYes ? r.people : 0}</td>
+          <td>${escapeHtml(r.note)}</td>
+          <td class="center">
+            <div class="actions">
+              ${isYes
+                ? `<button class="btn btn-wait" data-r-act="no" data-id="${r.id}">改為不克出席</button>`
+                : `<button class="btn btn-ok" data-r-act="yes" data-id="${r.id}">改為預計出席</button>`
+              }
+              <button class="btn btn-del" data-r-act="del" data-id="${r.id}" data-name="${escapeHtml(r.name)}">刪除</button>
+            </div>
+          </td>
+        </tr>`;
+    }).join('');
+
+    tbody.querySelectorAll('button[data-r-act]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const act = btn.getAttribute('data-r-act');
+        const id = btn.getAttribute('data-id');
+        if (act === 'no') {
+          if (!confirm('確定要將此筆改為「不克出席」（人數歸零）嗎？')) return;
+          await db.collection(RSVP_COL).doc(id).update({ attending: '不克出席', people: 0, updatedAt: firebase.firestore.FieldValue.serverTimestamp() });
+        } else if (act === 'yes') {
+          await db.collection(RSVP_COL).doc(id).update({ attending: '預計出席', people: 1, updatedAt: firebase.firestore.FieldValue.serverTimestamp() });
+        } else if (act === 'del') {
+          if (!confirm(`確定要刪除「${btn.getAttribute('data-name')}」的出席回覆嗎？`)) return;
+          await db.collection(RSVP_COL).doc(id).delete();
+        }
+      });
+    });
+  }
+
+  function escapeHtml(str) {
+    return String(str || '').replace(/[&<>"']/g, s => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[s]));
+  }
+
+  function downloadCsv(filename, headers, rows) {
+    const csvRows = [headers.join(',')];
+    rows.forEach(cols => {
+      csvRows.push(cols.map(v => `"${String(v).replace(/"/g, '""')}"`).join(','));
+    });
+    const blob = new Blob(['\uFEFF' + csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  document.getElementById('statusFilter').addEventListener('change', renderFlowerTable);
+  document.getElementById('searchInput').addEventListener('input', renderFlowerTable);
+  document.getElementById('rsvpFilter').addEventListener('change', renderRsvpTable);
+  document.getElementById('rsvpSearch').addEventListener('input', renderRsvpTable);
+
+  document.getElementById('exportFlowerBtn').addEventListener('click', () => {
+    const today = new Date().toISOString().split('T')[0];
+    downloadCsv(
+      `花柱敬獻對帳表_${today}.csv`,
+      ['單位／關係', '姓名', '職稱', '聯絡手機', '對數', '應付金額', '狀態', '帳號後五碼', '匯款日期', '匯款金額', '備註'],
+      flowerRows.map(r => [
+        r.relation, r.name, r.title, `'${r.phone}`, r.qty, r.amount,
+        r.status, r.last5 ? `'${r.last5}` : '', r.payDate, r.payAmount != null ? r.payAmount : '', r.note
+      ])
+    );
+  });
+
+  document.getElementById('exportRsvpBtn').addEventListener('click', () => {
+    const today = new Date().toISOString().split('T')[0];
+    downloadCsv(
+      `追思會出席名單_${today}.csv`,
+      ['代表人姓名', '單位／關係', '聯絡手機', '出席意願', '人數', '備註'],
+      rsvpRows.map(r => [
+        r.name, r.relation, `'${r.phone}`, r.attending, r.attending === '預計出席' ? r.people : 0, r.note
+      ])
+    );
+  });
+</script>
+</body>
+</html>
