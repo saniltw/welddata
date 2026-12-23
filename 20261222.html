@@ -3,7 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>追思花柱敬獻登記與匯款回報</title>
+  <title>追思花柱敬獻公告與匯款回報</title>
+  <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
   <style>
     :root {
       --bg-color: #f4f2ee;        /* 溫潤米灰底色 */
@@ -28,7 +30,7 @@
       color: var(--ink-dark);
       margin: 0;
       padding: 28px 16px;
-      line-height: 1.65;
+      line-height: 1.75;
     }
 
     .container {
@@ -120,6 +122,62 @@
       color: #fff;
     }
 
+    /* 額滿公告專用樣式 */
+    .notice-box {
+      border: 1px solid var(--accent-gold);
+      background: #faf9f6;
+      padding: 28px 22px;
+      text-align: center;
+    }
+
+    .notice-badge {
+      display: inline-block;
+      border: 1px solid var(--accent-gold);
+      color: var(--accent-gold);
+      padding: 3px 14px;
+      font-size: 12px;
+      letter-spacing: 0.14em;
+      margin-bottom: 14px;
+    }
+
+    .notice-title {
+      margin: 0 0 14px;
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      color: var(--ink-dark);
+    }
+
+    .notice-text {
+      margin: 0 auto 16px;
+      font-size: 15px;
+      color: var(--ink-dark);
+      text-align: justify;
+      line-height: 1.95;
+      letter-spacing: 0.04em;
+    }
+
+    .notice-divider {
+      border: none;
+      border-top: 1px solid var(--border-light);
+      margin: 18px 0;
+    }
+
+    .notice-hint {
+      font-size: 13.5px;
+      color: var(--ink-muted);
+      margin: 0 0 18px;
+      font-family: "Microsoft JhengHei", sans-serif;
+    }
+
+    .notice-sign {
+      margin: 18px 0 0;
+      font-size: 14px;
+      color: var(--ink-dark);
+      text-align: right;
+      letter-spacing: 0.08em;
+    }
+
     label {
       display: block;
       margin-top: 16px;
@@ -134,7 +192,7 @@
       margin-left: 2px;
     }
 
-    input, textarea {
+    input {
       width: 100%;
       padding: 10px 12px;
       margin-top: 6px;
@@ -148,33 +206,9 @@
       transition: border-color 0.2s;
     }
 
-    input:focus, textarea:focus {
+    input:focus {
       border-color: var(--accent-gold);
       background: #fff;
-    }
-
-    .price-hint {
-      margin-top: 12px;
-      padding: 10px 12px;
-      background: #f8f6f2;
-      border-left: 3px solid var(--accent-gold);
-      font-size: 14px;
-      color: var(--ink-dark);
-      font-family: "Microsoft JhengHei", sans-serif;
-    }
-
-    .bank-box {
-      background: #faf9f6;
-      border: 1px solid var(--accent-gold);
-      padding: 16px;
-      margin-top: 14px;
-      font-size: 14px;
-      line-height: 1.85;
-      font-family: "Microsoft JhengHei", sans-serif;
-    }
-
-    .bank-box strong {
-      color: var(--ink-dark);
     }
 
     button.primary {
@@ -193,6 +227,24 @@
 
     button.primary:hover { opacity: 0.9; }
     button.primary:disabled { background: #9c9791; border-color: #9c9791; cursor: not-allowed; }
+
+    button.secondary {
+      width: 100%;
+      padding: 11px;
+      background: #fff;
+      color: var(--ink-dark);
+      border: 1px solid var(--ink-dark);
+      font-family: inherit;
+      font-size: 14px;
+      letter-spacing: 0.1em;
+      cursor: pointer;
+      transition: background 0.2s, color 0.2s;
+    }
+
+    button.secondary:hover {
+      background: var(--ink-dark);
+      color: #fff;
+    }
 
     .lookup-row {
       display: flex;
@@ -229,6 +281,17 @@
     .b-check { background: var(--status-check-bg); color: var(--status-check-text); border: 1px solid #cbd5e1; }
     .b-ok { background: var(--status-ok-bg); color: var(--status-ok-text); border: 1px solid #c5d6c8; }
 
+    .bank-box {
+      background: #faf9f6;
+      border: 1px solid var(--border-light);
+      padding: 12px 14px;
+      margin-top: 10px;
+      font-size: 13px;
+      line-height: 1.8;
+      color: var(--ink-dark);
+      font-family: "Microsoft JhengHei", sans-serif;
+    }
+
     .msg {
       margin-top: 14px;
       font-size: 14px;
@@ -253,8 +316,8 @@
 <div class="container">
   <div class="card">
     <header class="hero">
-      <h1>追思花柱敬獻登記</h1>
-      <p class="subtitle">謹申謝忱・敬備登記與匯款回報作業</p>
+      <h1>追思花柱敬獻公告</h1>
+      <p class="subtitle">謹申謝忱・登記已圓滿截止</p>
     </header>
     <div class="stats">
       <div class="stat-box">
@@ -269,39 +332,41 @@
   </div>
 
   <div class="tabs">
-    <button class="tab active" onclick="switchTab('reg', this)">一、花柱敬獻登記</button>
-    <button class="tab" onclick="switchTab('pay', this)">二、匯款回報與查詢</button>
+    <button class="tab active" type="button" id="tabBtnNotice" onclick="switchTab('notice', this)">一、登記截止公告</button>
+    <button class="tab" type="button" id="tabBtnPay" onclick="switchTab('pay', this)">二、已登記者匯款回報</button>
   </div>
 
-  <!-- 登記表單 -->
-  <div id="tab-reg" class="card">
-    <form id="regForm">
-      <label>單位／關係</label>
-      <input type="text" name="relation" placeholder="選填（如：公司名稱、親家、摯友）">
+  <!-- 截止公告 -->
+  <div id="tab-notice" class="card">
+    <div class="notice-box">
+      <div class="notice-badge">登記已額滿截止</div>
+      <h2 class="notice-title">謹謝各界親友厚誼</h2>
+      <p class="notice-text">
+        承蒙諸位長輩、親朋好友及各界先進之關懷與追思，目前會場追思花柱已全數額滿。因靈堂空間有限，為維護現場動線與莊嚴肅穆，即日起<strong>不再受理新增花柱登記</strong>，謹致上最深謝忱與歉意。
+      </p>
+      <p class="notice-text" style="margin-bottom: 0;">
+        您的一份心意與追思，家屬皆銘記於心。懇辭後續花柱敬獻，誠摯邀請您於追思會當日蒞臨致意，共念故人。
+      </p>
+      <p class="notice-sign">哀氏家屬 敬謝</p>
 
-      <label>敬獻人姓名<span class="req">*</span></label>
-      <input type="text" name="name" required placeholder="請輸入姓名（多人請以頓號分隔）">
+      <hr class="notice-divider">
 
-      <label>職稱</label>
-      <input type="text" name="title" placeholder="選填（如：總經理、理事長）">
-
-      <label>聯絡手機<span class="req">*</span>（供後續匯款查詢使用）</label>
-      <input type="tel" name="phone" required placeholder="請輸入手機號碼（例如：0912345678）">
-
-      <label>數量（單位：對）<span class="req">*</span></label>
-      <input type="number" name="qty" id="qtyInput" min="1" value="1" required>
-      <div class="price-hint" id="priceHint"></div>
-
-      <label>備註</label>
-      <textarea name="note" rows="2" placeholder="如有落款需求或其他交代事項請填寫"></textarea>
-
-      <button type="submit" class="primary" id="regBtn">確認送出登記</button>
-    </form>
-    <div id="regResult" class="hidden"></div>
+      <p class="notice-hint">
+        ※ <strong>先前已完成登記</strong>但尚未完成匯款或回報者，<br>仍可點選下方按鈕查詢帳號並填寫後五碼。
+      </p>
+      <button type="button" class="secondary" onclick="switchTab('pay', document.getElementById('tabBtnPay'))">
+        前往匯款回報與查詢
+      </button>
+    </div>
   </div>
 
-  <!-- 匯款回報與查詢 -->
+  <!-- 匯款回報與查詢（保留給先前已登記者使用） -->
   <div id="tab-pay" class="card hidden">
+    <div class="bank-box" style="margin-top:0; margin-bottom:14px;">
+      <strong>匯款資訊（已登記者專用）：</strong><br>
+      銀行名稱：玉山銀行（808）仁德分行<br>
+      匯款帳號：1137-979-030446（單價 NT$ 2,500／對）
+    </div>
     <label style="margin-top:0;">請輸入登記時填寫的手機號碼</label>
     <div class="lookup-row">
       <input type="tel" id="searchPhone" placeholder="09xxxxxxxx">
@@ -313,22 +378,7 @@
   <footer>感謝您的厚誼與追思</footer>
 </div>
 
-<script type="module">
-  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
-  import { getAnalytics } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-analytics.js";
-  import {
-    getFirestore,
-    collection,
-    addDoc,
-    getDocs,
-    query,
-    where,
-    doc,
-    updateDoc,
-    serverTimestamp
-  } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
-
-  // ===== Firebase 專案設定（已填入） =====
+<script>
   const firebaseConfig = {
     apiKey: "AIzaSyCDuEufPq4cICQv4_UYHPtE3k8pMqknLeY",
     authDomain: "family-travel-e5912.firebaseapp.com",
@@ -339,41 +389,22 @@
     measurementId: "G-E5BS5Q8KSN"
   };
 
-  // ===== 單價與匯款帳號資訊（已更新） =====
-  const CONFIG = {
-    unitPrice: 2500,                   // 每對固定單價（新台幣）
-    bankName: "玉山銀行（808）仁德分行",
-    accountNo: "1137-979-030446",
-    accountName: ""                    // 如需顯示戶名請填入
-  };
-
   const COLLECTION_NAME = "flower_pillars";
-  const app = initializeApp(firebaseConfig);
-  getAnalytics(app);
-  const db = getFirestore(app);
-  const colRef = collection(db, COLLECTION_NAME);
+  firebase.initializeApp(firebaseConfig);
+  const db = firebase.firestore();
+  const colRef = db.collection(COLLECTION_NAME);
 
   // 頁籤切換
-  window.switchTab = function(id, el) {
+  function switchTab(id, el) {
     document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
     el.classList.add('active');
-    document.getElementById('tab-reg').classList.toggle('hidden', id !== 'reg');
+    document.getElementById('tab-notice').classList.toggle('hidden', id !== 'notice');
     document.getElementById('tab-pay').classList.toggle('hidden', id !== 'pay');
-  };
-
-  // 金額提示
-  function updatePrice() {
-    const qty = Math.max(1, Number(document.getElementById('qtyInput').value) || 1);
-    const total = qty * CONFIG.unitPrice;
-    document.getElementById('priceHint').innerText =
-      `每對 NT$ ${CONFIG.unitPrice.toLocaleString()} ｜ 應付總金額：NT$ ${total.toLocaleString()}`;
   }
-  document.getElementById('qtyInput').addEventListener('input', updatePrice);
 
-  // 讀取公開統計（僅計算總筆數與總對數，不顯示個資）
-  async function loadStats() {
-    try {
-      const snap = await getDocs(colRef);
+  // 讀取公開統計
+  function loadStats() {
+    colRef.get().then(snap => {
       let count = 0;
       let totalQty = 0;
       snap.forEach(d => {
@@ -385,74 +416,13 @@
       });
       document.getElementById('sCount').innerText = count;
       document.getElementById('sQty').innerText = totalQty;
-    } catch (err) {
+    }).catch(() => {
       document.getElementById('sCount').innerText = '—';
       document.getElementById('sQty').innerText = '—';
-    }
+    });
   }
 
-  // 送出登記
-  document.getElementById('regForm').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const btn = document.getElementById('regBtn');
-    btn.disabled = true;
-    btn.innerText = '資料登錄中...';
-
-    const form = new FormData(e.target);
-    const phone = String(form.get('phone') || '').replace(/\D/g, '');
-    if (!phone) {
-      alert('請輸入有效的聯絡手機號碼');
-      btn.disabled = false;
-      btn.innerText = '確認送出登記';
-      return;
-    }
-
-    const qty = Math.max(1, Number(form.get('qty')) || 1);
-    const amount = qty * CONFIG.unitPrice;
-    const record = {
-      relation: String(form.get('relation') || '').trim() || '—',
-      name: String(form.get('name') || '').trim(),
-      title: String(form.get('title') || '').trim() || '—',
-      phone,
-      qty,
-      unit: '對',
-      amount,
-      note: String(form.get('note') || '').trim(),
-      status: '待匯款',
-      last5: '',
-      payDate: '',
-      payAmount: null,
-      createdAt: serverTimestamp()
-    };
-
-    try {
-      await addDoc(colRef, record);
-      e.target.reset();
-      updatePrice();
-      loadStats();
-
-      const accountNameLine = CONFIG.accountName ? `戶  名：${CONFIG.accountName}<br>` : '';
-      const box = document.getElementById('regResult');
-      box.classList.remove('hidden');
-      box.innerHTML = `
-        <div class="msg ok">敬獻資料已登錄成功，感謝您的心意。</div>
-        <div class="bank-box">
-          <strong>應匯金額：NT$ ${amount.toLocaleString()}</strong>（${qty} 對）<br>
-          銀行名稱：${CONFIG.bankName}<br>
-          匯款帳號：${CONFIG.accountNo}<br>
-          ${accountNameLine}
-          <span style="color:#68635e; font-size:13px;">匯款完成後，請點選上方「二、匯款回報與查詢」，輸入手機號碼填寫帳號後五碼。</span>
-        </div>
-      `;
-    } catch (err) {
-      alert('登記失敗：' + err.message);
-    } finally {
-      btn.disabled = false;
-      btn.innerText = '確認送出登記';
-    }
-  });
-
-  // 查詢紀錄
+  // 查詢紀錄與回報匯款
   async function doLookup() {
     const phone = document.getElementById('searchPhone').value.replace(/\D/g, '');
     const box = document.getElementById('lookupResult');
@@ -463,8 +433,7 @@
     box.innerHTML = '<div class="msg">查詢資料中...</div>';
 
     try {
-      const q = query(colRef, where('phone', '==', phone));
-      const snap = await getDocs(q);
+      const snap = await colRef.where('phone', '==', phone).get();
       if (snap.empty) {
         box.innerHTML = '<div class="msg err">查無此手機號碼的登記紀錄</div>';
         return;
@@ -513,12 +482,12 @@
             return;
           }
           try {
-            await updateDoc(doc(db, COLLECTION_NAME, docId), {
+            await colRef.doc(docId).update({
               status: '已回報待核帳',
-              last5,
+              last5: last5,
               payDate: String(fd.get('payDate') || ''),
               payAmount: Number(fd.get('payAmount')) || 0,
-              updatedAt: serverTimestamp()
+              updatedAt: firebase.firestore.FieldValue.serverTimestamp()
             });
             alert('匯款資訊已回報，感謝您的心意。');
             doLookup();
@@ -533,7 +502,6 @@
   }
   document.getElementById('lookupBtn').addEventListener('click', doLookup);
 
-  updatePrice();
   loadStats();
 </script>
 </body>
