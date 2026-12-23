@@ -4,7 +4,6 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>追思管理後台（花柱對帳／出席統計）</title>
-  <!-- 改用 Firebase compat 版本，支援直接雙擊本機 HTML 或部署至靜態空間 -->
   <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
   <style>
@@ -148,7 +147,7 @@
       align-items: center;
     }
 
-    input[type="text"], select {
+    input[type="text"], select, textarea {
       padding: 8px 12px;
       border: 1px solid var(--border-light);
       background: #fcfcfb;
@@ -158,8 +157,9 @@
       outline: none;
     }
 
-    input[type="text"]:focus, select:focus {
+    input[type="text"]:focus, select:focus, textarea:focus {
       border-color: var(--accent-gold);
+      background: #fff;
     }
 
     .btn {
@@ -179,6 +179,20 @@
     .btn-ok { background: var(--status-ok-text); border-color: var(--status-ok-text); padding: 5px 10px; font-size: 12px; }
     .btn-wait { background: #fff; color: var(--status-wait-text); border-color: #d4c4ab; padding: 5px 10px; font-size: 12px; }
     .btn-del { background: #fff; color: var(--danger); border-color: #dfc3c0; padding: 5px 10px; font-size: 12px; }
+    .btn-note {
+      background: #fff;
+      color: var(--accent-gold);
+      border: 1px solid #d4c8b4;
+      padding: 2px 8px;
+      font-size: 11.5px;
+      margin-top: 4px;
+      cursor: pointer;
+      display: inline-block;
+    }
+    .btn-note:hover {
+      border-color: var(--accent-gold);
+      background: #faf8f4;
+    }
 
     .table-wrap { overflow-x: auto; }
 
@@ -205,6 +219,12 @@
     }
 
     tbody tr:hover { background: #faf9f6; }
+
+    .note-cell {
+      max-width: 220px;
+      word-break: break-word;
+      white-space: pre-wrap;
+    }
 
     .num { text-align: right; font-variant-numeric: tabular-nums; }
     .center { text-align: center; }
@@ -246,6 +266,51 @@
       font-size: 16px;
       letter-spacing: 0.2em;
     }
+
+    /* 編輯備註彈窗 */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(44, 42, 41, 0.5);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 999;
+    }
+    .modal-box {
+      background: var(--card-bg);
+      width: 100%;
+      max-width: 440px;
+      border: 1px solid var(--border-light);
+      border-top: 3px solid var(--ink-dark);
+      padding: 22px 24px;
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.18);
+    }
+    .modal-title {
+      margin: 0 0 6px;
+      font-family: "Noto Serif TC", serif;
+      font-size: 18px;
+      letter-spacing: 0.08em;
+    }
+    .modal-sub {
+      font-size: 13px;
+      color: var(--ink-muted);
+      margin-bottom: 12px;
+    }
+    .modal-box textarea {
+      width: 100%;
+      min-height: 110px;
+      resize: vertical;
+      line-height: 1.6;
+    }
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 14px;
+    }
+
     .hidden { display: none !important; }
   </style>
 </head>
@@ -374,6 +439,19 @@
   </div>
 </div>
 
+<!-- 編輯備註視窗 -->
+<div id="noteModal" class="modal-overlay hidden">
+  <div class="modal-box">
+    <h3 class="modal-title">編輯備註事項</h3>
+    <div class="modal-sub" id="noteModalTarget"></div>
+    <textarea id="noteModalInput" placeholder="請輸入備註內容（留空可清除）"></textarea>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-outline" id="cancelNoteBtn">取消</button>
+      <button type="button" class="btn" id="saveNoteBtn">儲存備註</button>
+    </div>
+  </div>
+</div>
+
 <script>
   // ===== 簡易管理密碼（請自行修改） =====
   const ADMIN_PIN = "2026";
@@ -398,6 +476,48 @@
   let unsubRsvp = null;
   let flowerRows = [];
   let rsvpRows = [];
+
+  // 編輯備註狀態
+  let editingNote = { col: '', id: '' };
+
+  function openNoteModal(col, id, name, currentNote) {
+    editingNote = { col, id };
+    const label = col === FLOWER_COL ? '花柱敬獻' : '追思會出席';
+    document.getElementById('noteModalTarget').innerText = `${label}｜${name}`;
+    document.getElementById('noteModalInput').value = currentNote || '';
+    document.getElementById('noteModal').classList.remove('hidden');
+    document.getElementById('noteModalInput').focus();
+  }
+
+  function closeNoteModal() {
+    document.getElementById('noteModal').classList.add('hidden');
+    editingNote = { col: '', id: '' };
+  }
+
+  document.getElementById('cancelNoteBtn').addEventListener('click', closeNoteModal);
+  document.getElementById('noteModal').addEventListener('click', function(e) {
+    if (e.target === this) closeNoteModal();
+  });
+
+  document.getElementById('saveNoteBtn').addEventListener('click', async () => {
+    if (!editingNote.col || !editingNote.id) return;
+    const btn = document.getElementById('saveNoteBtn');
+    const newNote = document.getElementById('noteModalInput').value.trim();
+    btn.disabled = true;
+    btn.innerText = '儲存中...';
+    try {
+      await firebase.firestore().collection(editingNote.col).doc(editingNote.id).update({
+        note: newNote,
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+      });
+      closeNoteModal();
+    } catch (err) {
+      alert('儲存失敗：' + err.message);
+    } finally {
+      btn.disabled = false;
+      btn.innerText = '儲存備註';
+    }
+  });
 
   // 切換主分頁
   function switchSection(sec, el) {
@@ -554,7 +674,10 @@
           <td class="num">NT$ ${r.amount.toLocaleString()}</td>
           <td class="center"><span class="badge ${bCls}">${escapeHtml(r.status)}</span></td>
           <td>${payInfo}</td>
-          <td>${escapeHtml(r.note)}</td>
+          <td class="note-cell">
+            <div>${r.note ? escapeHtml(r.note) : '<span style="color:#b0aba4;">無</span>'}</div>
+            <button type="button" class="btn-note" data-edit-note="flower" data-id="${r.id}">編輯備註</button>
+          </td>
           <td class="center">
             <div class="actions">
               ${r.status !== '已確認收款'
@@ -566,6 +689,14 @@
           </td>
         </tr>`;
     }).join('');
+
+    tbody.querySelectorAll('button[data-edit-note="flower"]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-id');
+        const row = flowerRows.find(x => x.id === id);
+        if (row) openNoteModal(FLOWER_COL, row.id, row.name, row.note);
+      });
+    });
 
     tbody.querySelectorAll('button[data-f-act]').forEach(btn => {
       btn.addEventListener('click', async () => {
@@ -627,7 +758,10 @@
           <td>${escapeHtml(r.phone)}</td>
           <td class="center"><span class="badge ${isYes ? 'b-ok' : 'b-no'}">${escapeHtml(r.attending)}</span></td>
           <td class="num">${isYes ? r.people : 0}</td>
-          <td>${escapeHtml(r.note)}</td>
+          <td class="note-cell">
+            <div>${r.note ? escapeHtml(r.note) : '<span style="color:#b0aba4;">無</span>'}</div>
+            <button type="button" class="btn-note" data-edit-note="rsvp" data-id="${r.id}">編輯備註</button>
+          </td>
           <td class="center">
             <div class="actions">
               ${isYes
@@ -639,6 +773,14 @@
           </td>
         </tr>`;
     }).join('');
+
+    tbody.querySelectorAll('button[data-edit-note="rsvp"]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-id');
+        const row = rsvpRows.find(x => x.id === id);
+        if (row) openNoteModal(RSVP_COL, row.id, row.name, row.note);
+      });
+    });
 
     tbody.querySelectorAll('button[data-r-act]').forEach(btn => {
       btn.addEventListener('click', async () => {
